@@ -24,7 +24,11 @@ module hssio_datapath #(
     input wire trigger_mode_in,
     input wire trigger_in,
     input wire [$clog2(MAX_CAPTURE_LENGTH)-1:0] capture_length_in,
-    input wire bit_slip_in
+    input wire bit_slip_in,
+
+    // Output status signals for monitoring
+    output reg busy,
+    output wire slip_match
 );
 
 // Pack control signals into a single bus for synchronization
@@ -137,8 +141,10 @@ always @(posedge aclk) begin
             q1_in[HSSIO_WIDTH-1:0] <= hssio_q1;
             q1_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= q1_in[HSSIO_WIDTH-1:0];
             data_in_valid <= 1;
+            busy <= 1;
         end else begin
             data_in_valid <= 0;
+            busy <= 0;
         end
     end
 end
@@ -151,7 +157,6 @@ reg [HSSIO_WIDTH-1:0] q1_slipped;
 reg slip_data_valid;
 
 wire [$clog2(HSSIO_WIDTH*2)-1:0] slip_idx;
-wire slip_match;
 
 fclk_framer #(
     .WIDTH(HSSIO_WIDTH*2)
@@ -170,12 +175,12 @@ always @(posedge aclk) begin
         slip_data_valid <= 0;
     end else begin
         if (data_in_valid) begin
+            slip_data_valid <= 1;
             if(bit_slip && slip_match) begin
                 i0_slipped <= i0_in[slip_idx +: HSSIO_WIDTH];
                 i1_slipped <= i1_in[slip_idx +: HSSIO_WIDTH];
                 q0_slipped <= q0_in[slip_idx +: HSSIO_WIDTH];
                 q1_slipped <= q1_in[slip_idx +: HSSIO_WIDTH];
-                slip_data_valid <= 1;
             end else begin
                 i0_slipped <= i0_in[HSSIO_WIDTH-1:0];
                 i1_slipped <= i1_in[HSSIO_WIDTH-1:0];
