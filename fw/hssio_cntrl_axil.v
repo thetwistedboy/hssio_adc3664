@@ -1,6 +1,6 @@
 `default_nettype none
 
-module hssio_cntrl #(
+module hssio_cntrl_axil #(
     parameter S_AXI_DATA_WIDTH = 32,
     parameter S_AXI_ADDR_WIDTH = 8
 ) (
@@ -32,7 +32,7 @@ module hssio_cntrl #(
 
     // Control signals for HSSIO datapath
     output wire dp_run,
-    output wire dp_trigger_mode,
+    output wire [1:0]dp_trigger_mode,
     output wire dp_trigger,
     output wire [31:0] dp_capture_length,
     output wire dp_bit_slip,
@@ -56,28 +56,28 @@ module hssio_cntrl #(
     // Control signals for HSSIO delay lines
     output wire hssio_en_vtc0,
     output wire hssio_load0,
-    output wire [10:0] hssio_delay0_in,
-    input  wire [10:0] hssio_delay0_out,
+    output wire [9:0] hssio_delay0_in,
+    input  wire [9:0] hssio_delay0_out,
     output wire hssio_en_vtc1,
     output wire hssio_load1,
-    output wire [10:0] hssio_delay1_in,
-    input  wire [10:0] hssio_delay1_out,
+    output wire [9:0] hssio_delay1_in,
+    input  wire [9:0] hssio_delay1_out,
     output wire hssio_en_vtc2,
     output wire hssio_load2,
-    output wire [10:0] hssio_delay2_in,
-    input  wire [10:0] hssio_delay2_out,
+    output wire [9:0] hssio_delay2_in,
+    input  wire [9:0] hssio_delay2_out,
     output wire hssio_en_vtc3,
     output wire hssio_load3,
-    output wire [10:0] hssio_delay3_in,
-    input  wire [10:0] hssio_delay3_out,
+    output wire [9:0] hssio_delay3_in,
+    input  wire [9:0] hssio_delay3_out,
     output wire hssio_en_vtc4,
     output wire hssio_load4,
-    output wire [10:0] hssio_delay4_in,
-    input  wire [10:0] hssio_delay4_out,
+    output wire [9:0] hssio_delay4_in,
+    input  wire [9:0] hssio_delay4_out,
     output wire hssio_en_vtc5,
     output wire hssio_load5,
-    output wire [10:0] hssio_delay5_in,
-    input  wire [10:0] hssio_delay5_out
+    output wire [9:0] hssio_delay5_in,
+    input  wire [9:0] hssio_delay5_out
     
 );
 
@@ -339,6 +339,7 @@ initial r_load4 = 0;
 initial r_delay4_in = 0;
 initial r_en_vtc5 = 0;
 initial r_load5 = 0;
+initial r_delay5_in = 0;
 
 always @(posedge aclk) begin
     // Auto clearing for some registers
@@ -356,6 +357,29 @@ always @(posedge aclk) begin
         r_trigger <= 0;
         r_capture_length <= 0;
         r_bit_slip <= 0;
+        r_spi3w_spi_clk_div <= 8;
+        r_spi3w_cs_en <= 0;
+        r_spi3w_xfer_start <= 0;
+        r_spi3w_rw <= 0;
+        r_spi3w_mosi <= 0;
+        r_en_vtc0 <= 0;
+        r_load0 <= 0;
+        r_delay0_in <= 0;
+        r_en_vtc1 <= 0;
+        r_load1 <= 0;
+        r_delay1_in <= 0;
+        r_en_vtc2 <= 0;
+        r_load2 <= 0;
+        r_delay2_in <= 0;
+        r_en_vtc3 <= 0;
+        r_load3 <= 0;
+        r_delay3_in <= 0;
+        r_en_vtc4 <= 0;
+        r_load4 <= 0;
+        r_delay4_in <= 0;
+        r_en_vtc5 <= 0;
+        r_load5 <= 0;
+        r_delay5_in <= 0;
     end else if (axil_write_ready) begin
         case(awskd_addr)
             6'h00:	r_run <=                apply_wstrb(r_run, wskd_data, wskd_strb);
