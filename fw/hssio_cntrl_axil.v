@@ -317,6 +317,29 @@ initial	r_trigger_mode = 0;
 initial	r_trigger = 0;
 initial	r_capture_length = 0;
 initial	r_bit_slip = 0;
+initial r_spi3w_spi_clk_div = 8;
+initial r_spi3w_cs_en = 0;
+initial r_spi3w_xfer_start = 0;
+initial r_spi3w_rw = 0;
+initial r_spi3w_mosi = 0;
+initial r_en_vtc0 = 0;
+initial r_load0 = 0;
+initial r_delay0_in = 0;
+initial r_en_vtc1 = 0;
+initial r_load1 = 0;
+initial r_delay1_in = 0;
+initial r_en_vtc2 = 0;
+initial r_load2 = 0;
+initial r_delay2_in = 0;
+initial r_en_vtc3 = 0;
+initial r_load3 = 0;
+initial r_delay3_in = 0;
+initial r_en_vtc4 = 0;
+initial r_load4 = 0;
+initial r_delay4_in = 0;
+initial r_en_vtc5 = 0;
+initial r_load5 = 0;
+
 always @(posedge aclk) begin
     // Auto clearing for some registers
     r_load0 <= 0;
