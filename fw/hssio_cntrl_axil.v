@@ -31,40 +31,80 @@ module hssio_cntrl #(
     output wire	[1:0]				        s_axi_rresp,
 
     // Control signals for HSSIO datapath
-    output wire run,
-    output wire trigger_mode,
-    output wire trigger,
-    output wire [$clog2(2048)-1:0] capture_length,
-    output wire bit_slip,
-    input wire busy,
-    input wire slip_match,
+    output wire dp_run,
+    output wire dp_trigger_mode,
+    output wire dp_trigger,
+    output wire [31:0] dp_capture_length,
+    output wire dp_bit_slip,
+    input wire dp_busy,
+    input wire dp_slip_match,
+
+    // 3 wire SPI control signals
+    output wire [15:0] spi3w_spi_clk_div,
+    output wire        spi3w_cs_en,
+    output wire        spi3w_xfer_start,
+    output wire        spi3w_rw,
+    output wire [7:0]  spi3w_mosi,
+    input wire  [7:0]  spi3w_miso,
+    input wire         spi3w_busy,
+    input wire         spi3w_done,
+    
+    output wire        spi3w_cs_n,
+    output wire        spi3w_sclk,
+    inout wire         spi3w_sdio,
 
     // Control signals for HSSIO delay lines
-    output wire en_vtc0,
-    output wire load0,
-    output wire [10:0] delay0_in,
-    input  wire [10:0] ro_delay0_out,
-    output wire en_vtc1,
-    output wire load1,
-    output wire [10:0] delay1_in,
-    input  wire [10:0] ro_delay1_out,
-    output wire en_vtc2,
-    output wire load2,
-    output wire [10:0] delay2_in,
-    input  wire [10:0] ro_delay2_out,
-    output wire en_vtc3,
-    output wire load3,
-    output wire [10:0] delay3_in,
-    input  wire [10:0] ro_delay3_out,
-    output wire en_vtc4,
-    output wire load4,
-    output wire [10:0] delay4_in,
-    input  wire [10:0] ro_delay4_out,
-    output wire en_vtc5,
-    output wire load5,
-    output wire [10:0] delay5_in,
-    input  wire [10:0] ro_delay5_out
+    output wire hssio_en_vtc0,
+    output wire hssio_load0,
+    output wire [10:0] hssio_delay0_in,
+    input  wire [10:0] hssio_delay0_out,
+    output wire hssio_en_vtc1,
+    output wire hssio_load1,
+    output wire [10:0] hssio_delay1_in,
+    input  wire [10:0] hssio_delay1_out,
+    output wire hssio_en_vtc2,
+    output wire hssio_load2,
+    output wire [10:0] hssio_delay2_in,
+    input  wire [10:0] hssio_delay2_out,
+    output wire hssio_en_vtc3,
+    output wire hssio_load3,
+    output wire [10:0] hssio_delay3_in,
+    input  wire [10:0] hssio_delay3_out,
+    output wire hssio_en_vtc4,
+    output wire hssio_load4,
+    output wire [10:0] hssio_delay4_in,
+    input  wire [10:0] hssio_delay4_out,
+    output wire hssio_en_vtc5,
+    output wire hssio_load5,
+    output wire [10:0] hssio_delay5_in,
+    input  wire [10:0] hssio_delay5_out
     
+);
+
+// *************************************************************************
+// *************************************************************************
+//
+// 3 Wire SPI instantiation
+//
+// *************************************************************************
+// *************************************************************************
+
+spi_3wire_master #(
+    .DAT_WIDTH(8)
+) spi_3wire_master_inst (
+    .clk(aclk),
+    .rst_n(aresetn),
+    .spi_clk_div(spi3w_spi_clk_div),
+    .cs_en(spi3w_cs_en),
+    .xfer_start(spi3w_xfer_start),
+    .rw(spi3w_rw),
+    .data_in(spi3w_mosi),
+    .data_out(spi3w_miso),
+    .busy(spi3w_busy),
+    .done(spi3w_done),
+    .cs_n(spi3w_cs_n),
+    .sclk(spi3w_sclk),
+    .sdio(spi3w_sdio)
 );
 
 // *************************************************************************
@@ -106,68 +146,94 @@ reg [31:0] r_capture_length;
 reg [31:0] r_bit_slip;
 wire [31:0] r_ro_busy;
 wire [31:0] r_ro_slip_match;
-assign run = r_run[0];
-assign trigger_mode = r_trigger_mode[1:0];
-assign trigger = r_trigger[0];
-assign capture_length = r_capture_length[31:0];
-assign bit_slip = r_bit_slip[0];
-assign r_ro_busy = {31'b0, busy};
-assign r_ro_slip_match = {31'b0, slip_match};
+assign dp_run = r_run[0];
+assign dp_trigger_mode = r_trigger_mode[1:0];
+assign dp_trigger = r_trigger[0];
+assign dp_capture_length = r_capture_length[31:0];
+assign dp_bit_slip = r_bit_slip[0];
+// Synchronized return signals from datapath
+sync_n #(
+    .STAGES(2),
+    .DATA_WIDTH(2)
+) sync_n_inst1 (
+    .clk(aclk),
+    .rst_n(aresetn),
+    .din({dp_busy, dp_slip_match}),
+    .dout({r_ro_busy[0], r_ro_slip_match[0]})
+);
+
+// 3 wire SPI control
+reg [31:0] r_spi3w_spi_clk_div;
+reg [31:0] r_spi3w_cs_en;
+reg [31:0] r_spi3w_xfer_start;
+reg [31:0] r_spi3w_rw;
+reg [31:0] r_spi3w_mosi;
+wire [31:0] r_ro_spi3w_miso;
+wire [31:0] r_ro_spi3w_busy;
+wire [31:0] r_ro_spi3w_done;
+assign spi3w_spi_clk_div = r_spi3w_spi_clk_div[15:0];
+assign spi3w_cs_en = r_spi3w_cs_en[0];
+assign spi3w_xfer_start = r_spi3w_xfer_start[0];
+assign spi3w_rw = r_spi3w_rw[0];
+assign spi3w_mosi = r_spi3w_mosi[7:0];
+assign r_ro_spi3w_miso = {24'b0, spi3w_miso};
+assign r_ro_spi3w_busy = {31'b0, spi3w_busy};
+assign r_ro_spi3w_done = {31'b0, spi3w_done};
 
 // HSSIO control
 reg  [31:0] r_en_vtc0;
 reg  [31:0] r_load0;
 reg  [31:0] r_delay0_in;
 wire [31:0] r_ro_delay0_out;
-assign en_vtc0 = r_en_vtc0[0];
-assign load0 = r_load0[0];
-assign delay0_in = r_delay0_in[9:0];
-assign r_ro_delay0_out = {22'b0, ro_delay0_out};
+assign hssio_en_vtc0 = r_en_vtc0[0];
+assign hssio_load0 = r_load0[0];
+assign hssio_delay0_in = r_delay0_in[9:0];
+assign r_ro_delay0_out = {22'b0, hssio_delay0_out};
 
 reg  [31:0] r_en_vtc1;
 reg  [31:0] r_load1;
 reg  [31:0] r_delay1_in;
 wire [31:0] r_ro_delay1_out;
-assign en_vtc1 = r_en_vtc1[0];
-assign load1 = r_load1[0];
-assign delay1_in = r_delay1_in[9:0];
-assign r_ro_delay1_out = {22'b0, ro_delay1_out};
+assign hssio_en_vtc1 = r_en_vtc1[0];
+assign hssio_load1 = r_load1[0];
+assign hssio_delay1_in = r_delay1_in[9:0];
+assign r_ro_delay1_out = {22'b0, hssio_delay1_out};
 
 reg  [31:0] r_en_vtc2;
 reg  [31:0] r_load2;
 reg  [31:0] r_delay2_in;
 wire [31:0] r_ro_delay2_out;
-assign en_vtc2 = r_en_vtc2[0];
-assign load2 = r_load2[0];
-assign delay2_in = r_delay2_in[9:0];
-assign r_ro_delay2_out = {22'b0, ro_delay2_out};
+assign hssio_en_vtc2 = r_en_vtc2[0];
+assign hssio_load2 = r_load2[0];
+assign hssio_delay2_in = r_delay2_in[9:0];
+assign r_ro_delay2_out = {22'b0, hssio_delay2_out};
 
 reg  [31:0] r_en_vtc3;
 reg  [31:0] r_load3;
 reg  [31:0] r_delay3_in;
 wire [31:0] r_ro_delay3_out;
-assign en_vtc3 = r_en_vtc3[0];
-assign load3 = r_load3[0];
-assign delay3_in = r_delay3_in[9:0];
-assign r_ro_delay3_out = {22'b0, ro_delay3_out};
+assign hssio_en_vtc3 = r_en_vtc3[0];
+assign hssio_load3 = r_load3[0];
+assign hssio_delay3_in = r_delay3_in[9:0];
+assign r_ro_delay3_out = {22'b0, hssio_delay3_out};
 
 reg  [31:0] r_en_vtc4;
 reg  [31:0] r_load4;
 reg  [31:0] r_delay4_in;
 wire [31:0] r_ro_delay4_out;
-assign en_vtc4 = r_en_vtc4[0];
-assign load4 = r_load4[0];
-assign delay4_in = r_delay4_in[9:0];
-assign r_ro_delay4_out = {22'b0, ro_delay4_out};
+assign hssio_en_vtc4 = r_en_vtc4[0];
+assign hssio_load4 = r_load4[0];
+assign hssio_delay4_in = r_delay4_in[9:0];
+assign r_ro_delay4_out = {22'b0, hssio_delay4_out};
 
 reg  [31:0] r_en_vtc5;
 reg  [31:0] r_load5;
 reg  [31:0] r_delay5_in;
 wire [31:0] r_ro_delay5_out;
-assign en_vtc5 = r_en_vtc5[0];
-assign load5 = r_load5[0];
-assign delay5_in = r_delay5_in[9:0];
-assign r_ro_delay5_out = {22'b0, ro_delay5_out};
+assign hssio_en_vtc5 = r_en_vtc5[0];
+assign hssio_load5 = r_load5[0];
+assign hssio_delay5_in = r_delay5_in[9:0];
+assign r_ro_delay5_out = {22'b0, hssio_delay5_out};
 
 ////////////////////////////////////////////////////////////////////////
 //
@@ -259,6 +325,7 @@ always @(posedge aclk) begin
     r_load3 <= 0;
     r_load4 <= 0;
     r_load5 <= 0;
+    r_spi3w_xfer_start <= 0;
 
     if (i_reset) begin
         r_run <= 0;
@@ -275,30 +342,38 @@ always @(posedge aclk) begin
             6'h04:	r_bit_slip <=           apply_wstrb(r_bit_slip, wskd_data, wskd_strb);
             6'h05:	;//r_ro_busy	<=      apply_wstrb(r_ro_busy, wskd_data, wskd_strb);
             6'h06:	;//r_ro_slip_match	<=      apply_wstrb(r_ro_slip_match, wskd_data, wskd_strb);
-            6'h07:	r_en_vtc0	<=      apply_wstrb(r_en_vtc0, wskd_data, wskd_strb);
-            6'h08:	r_load0	<=      apply_wstrb(r_load0, wskd_data, wskd_strb);
-            6'h09:	r_delay0_in	<=      apply_wstrb(r_delay0_in, wskd_data, wskd_strb);
-            6'h0A:	;//r_ro_delay0_out	<=      apply_wstrb(r_ro_delay0_out, wskd_data, wskd_strb);
-            6'h0B:	r_en_vtc1	<=      apply_wstrb(r_en_vtc1, wskd_data, wskd_strb);
-            6'h0C:	r_load1	<=      apply_wstrb(r_load1, wskd_data, wskd_strb);
-            6'h0D:	r_delay1_in	<=      apply_wstrb(r_delay1_in, wskd_data, wskd_strb);
-            6'h0E:	;//r_ro_delay1_out	<=      apply_wstrb(r_ro_delay1_out, wskd_data, wskd_strb);
-            6'h0F:	r_en_vtc2	<=      apply_wstrb(r_en_vtc2, wskd_data, wskd_strb);
-            6'h10:	r_load2	<=      apply_wstrb(r_load2, wskd_data, wskd_strb);
-            6'h11:	r_delay2_in	<=      apply_wstrb(r_delay2_in, wskd_data, wskd_strb);
-            6'h12:	;//r_ro_delay2_out	<=      apply_wstrb(r_ro_delay2_out, wskd_data, wskd_strb);
-            6'h13:	r_en_vtc3	<=      apply_wstrb(r_en_vtc3, wskd_data, wskd_strb);
-            6'h14:	r_load3	<=      apply_wstrb(r_load3, wskd_data, wskd_strb);
-            6'h15:	r_delay3_in	<=      apply_wstrb(r_delay3_in, wskd_data, wskd_strb);
-            6'h16:	;//r_ro_delay3_out	<=      apply_wstrb(r_ro_delay3_out, wskd_data, wskd_strb);
-            6'h17:	r_en_vtc4	<=      apply_wstrb(r_en_vtc4, wskd_data, wskd_strb);
-            6'h18:	r_load4	<=      apply_wstrb(r_load4, wskd_data, wskd_strb);
-            6'h19:	r_delay4_in	<=      apply_wstrb(r_delay4_in, wskd_data, wskd_strb);
-            6'h1A:	;//r_ro_delay4_out	<=      apply_wstrb(r_ro_delay4_out, wskd_data, wskd_strb);
-            6'h1B:	r_en_vtc5	<=      apply_wstrb(r_en_vtc5, wskd_data, wskd_strb);
-            6'h1C:	r_load5	<=      apply_wstrb(r_load5, wskd_data, wskd_strb);
-            6'h1D:	r_delay5_in	<=      apply_wstrb(r_delay5_in, wskd_data, wskd_strb);
-            6'h1E:	;//r_ro_delay5_out	<=      apply_wstrb(r_ro_delay5_out, wskd_data, wskd_strb);
+            6'h07:	r_spi3w_spi_clk_div <=  apply_wstrb(r_spi3w_spi_clk_div, wskd_data, wskd_strb);
+            6'h08:	r_spi3w_cs_en <=  apply_wstrb(r_spi3w_cs_en, wskd_data, wskd_strb);
+            6'h09:	r_spi3w_xfer_start <=  apply_wstrb(r_spi3w_xfer_start, wskd_data, wskd_strb);
+            6'h0A:	r_spi3w_rw <=  apply_wstrb(r_spi3w_rw, wskd_data, wskd_strb);
+            6'h0B:	r_spi3w_mosi <=  apply_wstrb(r_spi3w_mosi, wskd_data, wskd_strb);
+            6'h0C:	;//r_ro_spi3w_miso <=  apply_wstrb(r_ro_spi3w_miso, wskd_data, wskd_strb);
+            6'h0D:	;//r_ro_spi3w_busy <=  apply_wstrb(r_ro_spi3w_busy, wskd_data, wskd_strb);
+            6'h0E:	;//r_ro_spi3w_done <=  apply_wstrb(r_ro_spi3w_done, wskd_data, wskd_strb);
+            6'h0F:	r_en_vtc0	<=      apply_wstrb(r_en_vtc0, wskd_data, wskd_strb);
+            6'h10:	r_load0	<=      apply_wstrb(r_load0, wskd_data, wskd_strb);
+            6'h11:	r_delay0_in	<=      apply_wstrb(r_delay0_in, wskd_data, wskd_strb);
+            6'h12:	;//r_ro_delay0_out	<=      apply_wstrb(r_ro_delay0_out, wskd_data, wskd_strb);
+            6'h13:	r_en_vtc1	<=      apply_wstrb(r_en_vtc1, wskd_data, wskd_strb);
+            6'h14:	r_load1	<=      apply_wstrb(r_load1, wskd_data, wskd_strb);
+            6'h15:	r_delay1_in	<=      apply_wstrb(r_delay1_in, wskd_data, wskd_strb);
+            6'h16:	;//r_ro_delay1_out	<=      apply_wstrb(r_ro_delay1_out, wskd_data, wskd_strb);
+            6'h17:	r_en_vtc2	<=      apply_wstrb(r_en_vtc2, wskd_data, wskd_strb);
+            6'h18:	r_load2	<=      apply_wstrb(r_load2, wskd_data, wskd_strb);
+            6'h19:	r_delay2_in	<=      apply_wstrb(r_delay2_in, wskd_data, wskd_strb);
+            6'h1A:	;//r_ro_delay2_out	<=      apply_wstrb(r_ro_delay2_out, wskd_data, wskd_strb);
+            6'h1B:	r_en_vtc3	<=      apply_wstrb(r_en_vtc3, wskd_data, wskd_strb);
+            6'h1C:	r_load3	<=      apply_wstrb(r_load3, wskd_data, wskd_strb);
+            6'h1D:	r_delay3_in	<=      apply_wstrb(r_delay3_in, wskd_data, wskd_strb);
+            6'h1E:	;//r_ro_delay3_out	<=      apply_wstrb(r_ro_delay3_out, wskd_data, wskd_strb);
+            6'h1F:	r_en_vtc4	<=      apply_wstrb(r_en_vtc4, wskd_data, wskd_strb);
+            6'h20:	r_load4	<=      apply_wstrb(r_load4, wskd_data, wskd_strb);
+            6'h21:	r_delay4_in	<=      apply_wstrb(r_delay4_in, wskd_data, wskd_strb);
+            6'h22:	;//r_ro_delay4_out	<=      apply_wstrb(r_ro_delay4_out, wskd_data, wskd_strb);
+            6'h23:	r_en_vtc5	<=      apply_wstrb(r_en_vtc5, wskd_data, wskd_strb);
+            6'h24:	r_load5	<=      apply_wstrb(r_load5, wskd_data, wskd_strb);
+            6'h25:	r_delay5_in	<=      apply_wstrb(r_delay5_in, wskd_data, wskd_strb);
+            6'h26:	;//r_ro_delay5_out	<=      apply_wstrb(r_ro_delay5_out, wskd_data, wskd_strb);
 
         endcase
     end
@@ -317,30 +392,38 @@ always @(posedge aclk) begin
             6'h04:	axil_read_data	<= r_bit_slip;
             6'h05:	axil_read_data	<= r_ro_busy;
             6'h06:	axil_read_data	<= r_ro_slip_match;
-            6'h07:	axil_read_data	<= r_en_vtc0;
-            6'h08:	axil_read_data	<= r_load0;
-            6'h09:	axil_read_data	<= r_delay0_in;
-            6'h0A:	axil_read_data	<= r_ro_delay0_out;
-            6'h0B:	axil_read_data	<= r_en_vtc1;
-            6'h0C:	axil_read_data	<= r_load1;
-            6'h0D:	axil_read_data	<= r_delay1_in;
-            6'h0E:	axil_read_data	<= r_ro_delay1_out;
-            6'h0F:	axil_read_data	<= r_en_vtc2;
-            6'h10:	axil_read_data	<= r_load2;
-            6'h11:	axil_read_data	<= r_delay2_in;
-            6'h12:	axil_read_data	<= r_ro_delay2_out;
-            6'h13:	axil_read_data	<= r_en_vtc3;
-            6'h14:	axil_read_data	<= r_load3;
-            6'h15:	axil_read_data	<= r_delay3_in;
-            6'h16:	axil_read_data	<= r_ro_delay3_out;
-            6'h17:	axil_read_data	<= r_en_vtc4;
-            6'h18:	axil_read_data	<= r_load4;
-            6'h19:	axil_read_data	<= r_delay4_in;
-            6'h1A:	axil_read_data	<= r_ro_delay4_out;
-            6'h1B:	axil_read_data	<= r_en_vtc5;
-            6'h1C:	axil_read_data	<= r_load5;
-            6'h1D:	axil_read_data	<= r_delay5_in;
-            6'h1E:	axil_read_data	<= r_ro_delay5_out;
+            6'h07:	axil_read_data	<= r_spi3w_spi_clk_div;
+            6'h08:	axil_read_data	<= r_spi3w_cs_en;
+            6'h09:	axil_read_data	<= r_spi3w_xfer_start;
+            6'h0A:	axil_read_data	<= r_spi3w_rw;
+            6'h0B:	axil_read_data	<= r_spi3w_mosi;
+            6'h0C:	axil_read_data	<= r_ro_spi3w_miso;
+            6'h0D:	axil_read_data	<= r_ro_spi3w_busy;
+            6'h0E:	axil_read_data	<= r_ro_spi3w_done;
+            6'h0F:	axil_read_data	<= r_en_vtc0;
+            6'h10:	axil_read_data	<= r_load0;
+            6'h11:	axil_read_data	<= r_delay0_in;
+            6'h12:	axil_read_data	<= r_ro_delay0_out;
+            6'h13:	axil_read_data	<= r_en_vtc1;
+            6'h14:	axil_read_data	<= r_load1;
+            6'h15:	axil_read_data	<= r_delay1_in;
+            6'h16:	axil_read_data	<= r_ro_delay1_out;
+            6'h17:	axil_read_data	<= r_en_vtc2;
+            6'h18:	axil_read_data	<= r_load2;
+            6'h19:	axil_read_data	<= r_delay2_in;
+            6'h1A:	axil_read_data	<= r_ro_delay2_out;
+            6'h1B:	axil_read_data	<= r_en_vtc3;
+            6'h1C:	axil_read_data	<= r_load3;
+            6'h1D:	axil_read_data	<= r_delay3_in;
+            6'h1E:	axil_read_data	<= r_ro_delay3_out;
+            6'h1F:	axil_read_data	<= r_en_vtc4;
+            6'h20:	axil_read_data	<= r_load4;
+            6'h21:	axil_read_data	<= r_delay4_in;
+            6'h22:	axil_read_data	<= r_ro_delay4_out;
+            6'h23:	axil_read_data	<= r_en_vtc5;
+            6'h24:	axil_read_data	<= r_load5;
+            6'h25:	axil_read_data	<= r_delay5_in;
+            6'h26:	axil_read_data	<= r_ro_delay5_out;
         endcase
 
         if (!axil_read_ready)
