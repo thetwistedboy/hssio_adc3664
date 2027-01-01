@@ -32,7 +32,6 @@
 #define HSSIO_CNTRL_SPI_MOSI_OFFSET        0x30U
 #define HSSIO_CNTRL_SPI_MISO_OFFSET        0x34U
 #define HSSIO_CNTRL_SPI_BUSY_OFFSET        0x38U
-#define HSSIO_CNTRL_SPI_DONE_OFFSET        0x3CU
 
 #define HSSIO_CNTRL_EN_VTC0_OFFSET         0x40U
 #define HSSIO_CNTRL_LOAD0_OFFSET           0x44U
@@ -70,18 +69,55 @@ typedef struct{
     u32 IsReady;
 } HssioCntrl;
 
-#define IP_WRITE_REG(offset, val)  Xil_Out32((MY_IP_BASEADDR) + (offset), (val))
-#define IP_READ_REG(offset)        Xil_In32((MY_IP_BASEADDR) + (offset))
+// Options types
+typedef enum {
+    TRIGGER_MODE_SINGLE,
+    TRIGGER_MODE_BURST,
+    TRIGGER_MODE_CONT,
+} TriggerModes_t;
+
+typedef enum {
+    SPI_READ,
+    SPI_WRITE
+} Spi_RW_t;
 
 // Basic AXI-Lite initialization and register read/write functions
+// User should not need to interact with these, but they are there if you want to
 int HssioCntrl_Initialize(HssioCntrl *InstancePtr, UINTPTR BaseAddress);
+int HssioCntrl_RegWrite(HssioCntrl *InstancePtr, u32 Offset, u32 Data);
+int HssioCntrl_RegRead(HssioCntrl *InstancePtr, u32 Offset, u32 *Data);
 
 // Functions to interact with the datapath
+int HssioCntrl_Datapath_SetRun(HssioCntrl *InstancePtr, u32 Run);
+int HssioCntrl_Datapath_GetRun(HssioCntrl *InstancePtr, u32 *Run);
+int HssioCntrl_Datapath_Trigger(HssioCntrl *InstancePtr);
+int HssioCntrl_Datapath_SetTriggerMode(HssioCntrl *InstancePtr, TriggerModes_t TriggerMode);
+int HssioCntrl_Datapath_GetTriggerMode(HssioCntrl *InstancePtr, TriggerModes_t *TriggerMode);
+int HssioCntrl_Datapath_SetCaptureLength(HssioCntrl *InstancePtr, u32 Length);
+int HssioCntrl_Datapath_GetCaptureLength(HssioCntrl *InstancePtr, u32 *Length);
+int HssioCntrl_Datapath_SetBitslip(HssioCntrl *InstancePtr, u32 Bitslip);
+int HssioCntrl_Datapath_GetBitslip(HssioCntrl *InstancePtr, u32 *Bitslip);
+int HssioCntrl_Datapath_GetBusy(HssioCntrl *InstancePtr, u32 *Busy);
+int HssioCntrl_Datapath_GetSlipMatch(HssioCntrl *InstancePtr, u32 *SlipMatch);
+
+// Functions to interact with the 3-wire SPI
+int HssioCntrl_Spi_SetClockDiv(HssioCntrl *InstancePtr, u32 SpiClockDiv);
+int HssioCntrl_Spi_GetClockDiv(HssioCntrl *InstancePtr, u32 *SpiClockDiv);
+int HssioCntrl_Spi_SetCS(HssioCntrl *InstancePtr, u32 CS_En);
+int HssioCntrl_Spi_GetCS(HssioCntrl *InstancePtr, u32 *CS_En);
+int HssioCntrl_Spi_Transfer(HssioCntrl *InstancePtr, u8 *Buffer, u32 BufferLen, Spi_RW_t rw);
+int HssioCntrl_Spi_SetRW(HssioCntrl *InstancePtr, Spi_RW_t rw);
+int HssioCntrl_Spi_GetRW(HssioCntrl *InstancePtr, Spi_RW_t *rw);
+int HssioCntrl_Spi_GetBusy(HssioCntrl *InstancePtr, u32 *Busy);
 
 
-// Functions to interfact with the 3-wire SPI to the ADC3664
-
-
-// Functions to interfact with the HSSIO delay lines
+// Functions to interact with the HSSIO delay lines
+int HssioCntrl_SetChDelaySequence(HssioCntrl *InstancePtr, u32 Channel, u32 Delay, u32 *DelayReadback);
+int HssioCntrl_SetEnVtcx(HssioCntrl *InstancePtr, u32 Channel, u32 EnVtc);
+int HssioCntrl_GetEnVtcx(HssioCntrl *InstancePtr, u32 Channel, u32 *EnVtc);
+int HssioCntrl_Loadx(HssioCntrl *InstancePtr, u32 Channel);
+int HssioCntrl_SetDelayx_in(HssioCntrl *InstancePtr, u32 Channel, u32 Delay);
+int HssioCntrl_GetDelayx_in(HssioCntrl *InstancePtr, u32 Channel, u32 *Delay);
+int HssioCntrl_GetDelayx_out(HssioCntrl *InstancePtr, u32 Channel, u32 *Delay);
 
 #endif /* HSSIO_CNTRL_REGS_H */
