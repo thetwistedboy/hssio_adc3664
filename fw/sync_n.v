@@ -8,7 +8,7 @@ module sync_n #(
     output reg [DATA_WIDTH-1:0] dout
 );
 
-reg [DATA_WIDTH-1:0] sync_reg [0:STAGES-1];
+(* ASYNC_REG = "TRUE" *) reg [DATA_WIDTH-1:0] sync_reg [0:STAGES-1];
 integer i;
 always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
