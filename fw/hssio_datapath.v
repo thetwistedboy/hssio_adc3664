@@ -1,6 +1,5 @@
 module hssio_datapath #(
     parameter HSSIO_WIDTH = 8,
-    parameter AXIS_DATA_WIDTH = 32,
     parameter MAX_CAPTURE_LENGTH = 2048
 ) (
     input wire aclk,
@@ -15,13 +14,13 @@ module hssio_datapath #(
     input wire [HSSIO_WIDTH-1:0] hssio_fclk,
 
     // AXI Stream Master Interface
-    output reg [AXIS_DATA_WIDTH-1:0] m_axis_tdata,
+    output reg [HSSIO_WIDTH*4-1:0] m_axis_tdata,
     output reg m_axis_tvalid,
     input wire m_axis_tready,
 
     // Control signals (run all through syncronizer)
     input wire run_in,
-    input wire trigger_mode_in,
+    input wire [1:0] trigger_mode_in,
     input wire trigger_in,
     input wire [$clog2(MAX_CAPTURE_LENGTH)-1:0] capture_length_in,
     input wire bit_slip_in,

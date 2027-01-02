@@ -2,7 +2,8 @@
 
 module hssio_cntrl_axil #(
     parameter S_AXI_DATA_WIDTH = 32,
-    parameter S_AXI_ADDR_WIDTH = 8
+    parameter S_AXI_ADDR_WIDTH = 8,
+    parameter HSSIO_WIDTH = 8
 ) (
     // AXI Lite Slave Interface
     input  wire					            aclk,
@@ -29,15 +30,28 @@ module hssio_cntrl_axil #(
     input  wire					            s_axi_rready,
     output wire	[S_AXI_DATA_WIDTH-1:0]	    s_axi_rdata,
     output wire	[1:0]				        s_axi_rresp,
-
+    
     // Control signals for HSSIO datapath
+    input wire dp_clk,
+    input wire dp_rstn,
+    input wire dp_hssio_fifo_empty,
+    input wire [HSSIO_WIDTH-1:0] dp_hssio_i0,
+    input wire [HSSIO_WIDTH-1:0] dp_hssio_i1,
+    input wire [HSSIO_WIDTH-1:0] dp_hssio_q0,
+    input wire [HSSIO_WIDTH-1:0] dp_hssio_q1,
+    input wire [HSSIO_WIDTH-1:0] dp_hssio_fclk,
+
+    output wire [HSSIO_WIDTH*4-1:0] m_axis_tdata,
+    output wire m_axis_tvalid,
+    input wire m_axis_tready,
+    
     output wire dp_run,
     output wire [1:0]dp_trigger_mode,
     output wire dp_trigger,
     output wire [31:0] dp_capture_length,
     output wire dp_bit_slip,
-    input wire dp_busy,
-    input wire dp_slip_match,
+    input wire  dp_busy,
+    input wire  dp_slip_match,
 
     // 3 wire SPI control signals
     output wire [15:0] spi3w_spi_clk_div,
@@ -47,7 +61,6 @@ module hssio_cntrl_axil #(
     output wire [7:0]  spi3w_mosi,
     input wire  [7:0]  spi3w_miso,
     input wire         spi3w_busy,
-    input wire         spi3w_done,
     
     output wire        spi3w_cs_n,
     output wire        spi3w_sclk,
@@ -84,6 +97,50 @@ module hssio_cntrl_axil #(
 // *************************************************************************
 // *************************************************************************
 //
+// HSSIO Datapath Interface Instantiation
+//
+// *************************************************************************
+// *************************************************************************
+
+// Need to add a synchronizer for the reset
+
+hssio_datapath #(
+    .HSSIO_WIDTH(8),
+    .MAX_CAPTURE_LENGTH(4096)
+) datapath_inst (
+    .aclk(dp_clk),
+    .aresetn(dp_rstn),
+
+    // Data path signals
+    .hssio_data_valid(~dp_hssio_fifo_empty),
+    .hssio_i0(dp_hssio_i0),
+    .hssio_i1(dp_hssio_i1),
+    .hssio_q0(dp_hssio_q0),
+    .hssio_q1(dp_hssio_q1),
+    .hssio_fclk(dp_hssio_fclk),
+
+    // AXI Stream Master Interface
+    .m_axis_tdata(m_axis_tdata),
+    .m_axis_tvalid(m_axis_tvalid),
+    .m_axis_tready(m_axis_tready),
+
+    // Input control signals
+    .run_in(dp_run),
+    .trigger_mode_in(dp_trigger_mode),
+    .trigger_in(dp_trigger),
+    .capture_length_in(dp_capture_length[$clog2(4096)-1:0]),
+    .bit_slip_in(dp_bit_slip),
+
+    // Output status signals for monitoring (put these through synchronizer to
+    // controller clock domain)
+    .busy(dp_busy),
+    .slip_match(dp_slip_match)
+);
+
+
+// *************************************************************************
+// *************************************************************************
+//
 // 3 Wire SPI instantiation
 //
 // *************************************************************************
@@ -101,7 +158,8 @@ spi_3wire_master #(
     .data_in(spi3w_mosi),
     .data_out(spi3w_miso),
     .busy(spi3w_busy),
-    .done(spi3w_done),
+    .done(),
+
     .cs_n(spi3w_cs_n),
     .sclk(spi3w_sclk),
     .sdio(spi3w_sdio)
@@ -172,7 +230,6 @@ reg [31:0] r_spi3w_rw;
 reg [31:0] r_spi3w_mosi;
 wire [31:0] r_ro_spi3w_miso;
 wire [31:0] r_ro_spi3w_busy;
-wire [31:0] r_ro_spi3w_done;
 assign spi3w_spi_clk_div = r_spi3w_spi_clk_div[15:0];
 assign spi3w_cs_en = r_spi3w_cs_en[0];
 assign spi3w_xfer_start = r_spi3w_xfer_start[0];
@@ -180,7 +237,6 @@ assign spi3w_rw = r_spi3w_rw[0];
 assign spi3w_mosi = r_spi3w_mosi[7:0];
 assign r_ro_spi3w_miso = {24'b0, spi3w_miso};
 assign r_ro_spi3w_busy = {31'b0, spi3w_busy};
-assign r_ro_spi3w_done = {31'b0, spi3w_done};
 
 // HSSIO control
 reg  [31:0] r_en_vtc0;
@@ -401,31 +457,30 @@ always @(posedge aclk) begin
             6'h0C:	r_spi3w_mosi <=  apply_wstrb(r_spi3w_mosi, wskd_data, wskd_strb);
             6'h0D:	;//r_ro_spi3w_miso <=  apply_wstrb(r_ro_spi3w_miso, wskd_data, wskd_strb);
             6'h0E:	;//r_ro_spi3w_busy <=  apply_wstrb(r_ro_spi3w_busy, wskd_data, wskd_strb);
-            6'h0F:	;//r_ro_spi3w_done <=  apply_wstrb(r_ro_spi3w_done, wskd_data, wskd_strb);
-            6'h10:	r_en_vtc0	<=      apply_wstrb(r_en_vtc0, wskd_data, wskd_strb);
-            6'h11:	r_load0	<=      apply_wstrb(r_load0, wskd_data, wskd_strb);
-            6'h12:	r_delay0_in	<=      apply_wstrb(r_delay0_in, wskd_data, wskd_strb);
-            6'h13:	;//r_ro_delay0_out	<=      apply_wstrb(r_ro_delay0_out, wskd_data, wskd_strb);
-            6'h14:	r_en_vtc1	<=      apply_wstrb(r_en_vtc1, wskd_data, wskd_strb);
-            6'h15:	r_load1	<=      apply_wstrb(r_load1, wskd_data, wskd_strb);
-            6'h16:	r_delay1_in	<=      apply_wstrb(r_delay1_in, wskd_data, wskd_strb);
-            6'h17:	;//r_ro_delay1_out	<=      apply_wstrb(r_ro_delay1_out, wskd_data, wskd_strb);
-            6'h18:	r_en_vtc2	<=      apply_wstrb(r_en_vtc2, wskd_data, wskd_strb);
-            6'h19:	r_load2	<=      apply_wstrb(r_load2, wskd_data, wskd_strb);
-            6'h1A:	r_delay2_in	<=      apply_wstrb(r_delay2_in, wskd_data, wskd_strb);
-            6'h1B:	;//r_ro_delay2_out	<=      apply_wstrb(r_ro_delay2_out, wskd_data, wskd_strb);
-            6'h1C:	r_en_vtc3	<=      apply_wstrb(r_en_vtc3, wskd_data, wskd_strb);
-            6'h1D:	r_load3	<=      apply_wstrb(r_load3, wskd_data, wskd_strb);
-            6'h1E:	r_delay3_in	<=      apply_wstrb(r_delay3_in, wskd_data, wskd_strb);
-            6'h1F:	;//r_ro_delay3_out	<=      apply_wstrb(r_ro_delay3_out, wskd_data, wskd_strb);
-            6'h20:	r_en_vtc4	<=      apply_wstrb(r_en_vtc4, wskd_data, wskd_strb);
-            6'h21:	r_load4	<=      apply_wstrb(r_load4, wskd_data, wskd_strb);
-            6'h22:	r_delay4_in	<=      apply_wstrb(r_delay4_in, wskd_data, wskd_strb);
-            6'h23:	;//r_ro_delay4_out	<=      apply_wstrb(r_ro_delay4_out, wskd_data, wskd_strb);
-            6'h24:	r_en_vtc5	<=      apply_wstrb(r_en_vtc5, wskd_data, wskd_strb);
-            6'h25:	r_load5	<=      apply_wstrb(r_load5, wskd_data, wskd_strb);
-            6'h26:	r_delay5_in	<=      apply_wstrb(r_delay5_in, wskd_data, wskd_strb);
-            6'h27:	;//r_ro_delay5_out	<=      apply_wstrb(r_ro_delay5_out, wskd_data, wskd_strb);
+            6'h0F:	r_en_vtc0	<=      apply_wstrb(r_en_vtc0, wskd_data, wskd_strb);
+            6'h10:	r_load0	<=      apply_wstrb(r_load0, wskd_data, wskd_strb);
+            6'h11:	r_delay0_in	<=      apply_wstrb(r_delay0_in, wskd_data, wskd_strb);
+            6'h12:	;//r_ro_delay0_out	<=      apply_wstrb(r_ro_delay0_out, wskd_data, wskd_strb);
+            6'h13:	r_en_vtc1	<=      apply_wstrb(r_en_vtc1, wskd_data, wskd_strb);
+            6'h14:	r_load1	<=      apply_wstrb(r_load1, wskd_data, wskd_strb);
+            6'h15:	r_delay1_in	<=      apply_wstrb(r_delay1_in, wskd_data, wskd_strb);
+            6'h16:	;//r_ro_delay1_out	<=      apply_wstrb(r_ro_delay1_out, wskd_data, wskd_strb);
+            6'h17:	r_en_vtc2	<=      apply_wstrb(r_en_vtc2, wskd_data, wskd_strb);
+            6'h18:	r_load2	<=      apply_wstrb(r_load2, wskd_data, wskd_strb);
+            6'h19:	r_delay2_in	<=      apply_wstrb(r_delay2_in, wskd_data, wskd_strb);
+            6'h1A:	;//r_ro_delay2_out	<=      apply_wstrb(r_ro_delay2_out, wskd_data, wskd_strb);
+            6'h1B:	r_en_vtc3	<=      apply_wstrb(r_en_vtc3, wskd_data, wskd_strb);
+            6'h1C:	r_load3	<=      apply_wstrb(r_load3, wskd_data, wskd_strb);
+            6'h1D:	r_delay3_in	<=      apply_wstrb(r_delay3_in, wskd_data, wskd_strb);
+            6'h1E:	;//r_ro_delay3_out	<=      apply_wstrb(r_ro_delay3_out, wskd_data, wskd_strb);
+            6'h1F:	r_en_vtc4	<=      apply_wstrb(r_en_vtc4, wskd_data, wskd_strb);
+            6'h20:	r_load4	<=      apply_wstrb(r_load4, wskd_data, wskd_strb);
+            6'h21:	r_delay4_in	<=      apply_wstrb(r_delay4_in, wskd_data, wskd_strb);
+            6'h22:	;//r_ro_delay4_out	<=      apply_wstrb(r_ro_delay4_out, wskd_data, wskd_strb);
+            6'h23:	r_en_vtc5	<=      apply_wstrb(r_en_vtc5, wskd_data, wskd_strb);
+            6'h24:	r_load5	<=      apply_wstrb(r_load5, wskd_data, wskd_strb);
+            6'h25:	r_delay5_in	<=      apply_wstrb(r_delay5_in, wskd_data, wskd_strb);
+            6'h26:	;//r_ro_delay5_out	<=      apply_wstrb(r_ro_delay5_out, wskd_data, wskd_strb);
         endcase
     end
 end
@@ -451,31 +506,30 @@ always @(posedge aclk) begin
             6'h0C:	axil_read_data	<= r_spi3w_mosi;
             6'h0D:	axil_read_data	<= r_ro_spi3w_miso;
             6'h0E:	axil_read_data	<= r_ro_spi3w_busy;
-            6'h0F:	axil_read_data	<= r_ro_spi3w_done;
-            6'h10:	axil_read_data	<= r_en_vtc0;
-            6'h11:	axil_read_data	<= r_load0;
-            6'h12:	axil_read_data	<= r_delay0_in;
-            6'h13:	axil_read_data	<= r_ro_delay0_out;
-            6'h14:	axil_read_data	<= r_en_vtc1;
-            6'h15:	axil_read_data	<= r_load1;
-            6'h16:	axil_read_data	<= r_delay1_in;
-            6'h17:	axil_read_data	<= r_ro_delay1_out;
-            6'h18:	axil_read_data	<= r_en_vtc2;
-            6'h19:	axil_read_data	<= r_load2;
-            6'h1A:	axil_read_data	<= r_delay2_in;
-            6'h1B:	axil_read_data	<= r_ro_delay2_out;
-            6'h1C:	axil_read_data	<= r_en_vtc3;
-            6'h1D:	axil_read_data	<= r_load3;
-            6'h1E:	axil_read_data	<= r_delay3_in;
-            6'h1F:	axil_read_data	<= r_ro_delay3_out;
-            6'h20:	axil_read_data	<= r_en_vtc4;
-            6'h21:	axil_read_data	<= r_load4;
-            6'h22:	axil_read_data	<= r_delay4_in;
-            6'h23:	axil_read_data	<= r_ro_delay4_out;
-            6'h24:	axil_read_data	<= r_en_vtc5;
-            6'h25:	axil_read_data	<= r_load5;
-            6'h26:	axil_read_data	<= r_delay5_in;
-            6'h27:	axil_read_data	<= r_ro_delay5_out;
+            6'h0F:	axil_read_data	<= r_en_vtc0;
+            6'h10:	axil_read_data	<= r_load0;
+            6'h11:	axil_read_data	<= r_delay0_in;
+            6'h12:	axil_read_data	<= r_ro_delay0_out;
+            6'h13:	axil_read_data	<= r_en_vtc1;
+            6'h14:	axil_read_data	<= r_load1;
+            6'h15:	axil_read_data	<= r_delay1_in;
+            6'h16:	axil_read_data	<= r_ro_delay1_out;
+            6'h17:	axil_read_data	<= r_en_vtc2;
+            6'h18:	axil_read_data	<= r_load2;
+            6'h19:	axil_read_data	<= r_delay2_in;
+            6'h1A:	axil_read_data	<= r_ro_delay2_out;
+            6'h1B:	axil_read_data	<= r_en_vtc3;
+            6'h1C:	axil_read_data	<= r_load3;
+            6'h1D:	axil_read_data	<= r_delay3_in;
+            6'h1E:	axil_read_data	<= r_ro_delay3_out;
+            6'h1F:	axil_read_data	<= r_en_vtc4;
+            6'h20:	axil_read_data	<= r_load4;
+            6'h21:	axil_read_data	<= r_delay4_in;
+            6'h22:	axil_read_data	<= r_ro_delay4_out;
+            6'h23:	axil_read_data	<= r_en_vtc5;
+            6'h24:	axil_read_data	<= r_load5;
+            6'h25:	axil_read_data	<= r_delay5_in;
+            6'h26:	axil_read_data	<= r_ro_delay5_out;
         endcase
 
         if (!axil_read_ready)
