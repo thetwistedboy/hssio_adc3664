@@ -20,7 +20,14 @@
 // *******************************************************************
 // *******************************************************************
 
-
+/**
+ * @brief Initialize an HSSIO controller instance and verify its register-map ID.
+ *
+ * @param[in,out] InstancePtr Pointer to the controller instance to initialize.
+ * @param[in] BaseAddress AXI-Lite base address of the HSSIO controller.
+ * @return XST_SUCCESS when the controller ID matches and the instance is ready;
+ *         otherwise XST_FAILURE.
+ */
 int HssioCntrl_Initialize(HssioCntrl *InstancePtr, UINTPTR BaseAddress) {
     if(InstancePtr == NULL){
         return XST_FAILURE;
@@ -39,6 +46,14 @@ int HssioCntrl_Initialize(HssioCntrl *InstancePtr, UINTPTR BaseAddress) {
 }
 
 
+/**
+ * @brief Write one 32-bit value to an HSSIO controller register.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Offset Byte offset from the controller base address.
+ * @param[in] Data 32-bit value to write to the register.
+ * @return Register-write status, normally XST_SUCCESS.
+ */
 int HssioCntrl_RegWrite(HssioCntrl *InstancePtr, u32 Offset, u32 Data){
     UINTPTR BaseAddress = InstancePtr->BaseAddress;
 
@@ -47,6 +62,15 @@ int HssioCntrl_RegWrite(HssioCntrl *InstancePtr, u32 Offset, u32 Data){
     return XST_SUCCESS;
 }
 
+
+/**
+ * @brief Read one 32-bit value from an HSSIO controller register.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Offset Byte offset from the controller base address.
+ * @param[out] Data Pointer that receives the register value.
+ * @return Register-read status, normally XST_SUCCESS.
+ */
 int HssioCntrl_RegRead(HssioCntrl *InstancePtr, u32 Offset, u32 *Data){
     UINTPTR BaseAddress = InstancePtr->BaseAddress;
 
@@ -63,7 +87,13 @@ int HssioCntrl_RegRead(HssioCntrl *InstancePtr, u32 Offset, u32 *Data){
 // 
 // *******************************************************************
 // *******************************************************************
-
+/**
+ * @brief Enable or disable datapath run operation.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Run Nonzero to enable run operation; zero to disable it.
+ * @return Register-write status.
+ */
 HssioCntrl_Datapath_SetRun(HssioCntrl *InstancePtr, u32 Run){
     int status;
     u32 reg = (Setting == 0) ? 0x0 : 0x1;
@@ -74,6 +104,13 @@ HssioCntrl_Datapath_SetRun(HssioCntrl *InstancePtr, u32 Run){
 }
 
 
+/**
+ * @brief Read the datapath run state.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] Run Pointer that receives the run state bit.
+ * @return Register-read status.
+ */
 int HssioCntrl_Datapath_GetRun(HssioCntrl *InstancePtr, u32 *Run){
     int status;
     u32 reg;
@@ -85,6 +122,13 @@ int HssioCntrl_Datapath_GetRun(HssioCntrl *InstancePtr, u32 *Run){
     return status;
 }
 
+
+/**
+ * @brief Assert the datapath trigger register.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @return Register-write status.
+ */
 int HssioCntrl_Datapath_Trigger(HssioCntrl *InstancePtr){
     int status;
 
@@ -93,6 +137,14 @@ int HssioCntrl_Datapath_Trigger(HssioCntrl *InstancePtr){
     return status;
 }
 
+
+/**
+ * @brief Set the datapath trigger mode.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] TriggerMode Desired single, burst, or continuous trigger mode.
+ * @return Register-write status.
+ */
 int HssioCntrl_Datapath_SetTriggerMode(HssioCntrl *InstancePtr, TriggerModes_t TriggerMode){
     int status;
     u32 mode;
@@ -117,6 +169,14 @@ int HssioCntrl_Datapath_SetTriggerMode(HssioCntrl *InstancePtr, TriggerModes_t T
     return status;
 }
 
+
+/**
+ * @brief Read the configured datapath trigger mode.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] TriggerMode Pointer that receives the decoded trigger mode.
+ * @return XST_SUCCESS when the register value is valid; otherwise XST_FAILURE.
+ */
 int HssioCntrl_Datapath_GetTriggerMode(HssioCntrl *InstancePtr, TriggerModes_t *TriggerMode){
     int status;
     u32 reg;
@@ -144,6 +204,14 @@ int HssioCntrl_Datapath_GetTriggerMode(HssioCntrl *InstancePtr, TriggerModes_t *
     return status;
 }
 
+
+/**
+ * @brief Set the datapath capture length.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Length Capture length value to write to the controller.
+ * @return Register-write status.
+ */
 int HssioCntrl_Datapath_SetCaptureLength(HssioCntrl *InstancePtr, u32 Length){
     int status;
 
@@ -152,6 +220,14 @@ int HssioCntrl_Datapath_SetCaptureLength(HssioCntrl *InstancePtr, u32 Length){
     return status;
 }
 
+
+/**
+ * @brief Read the configured datapath capture length.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] Length Pointer that receives the capture length.
+ * @return Register-read status.
+ */
 int HssioCntrl_Datapath_GetCaptureLength(HssioCntrl *InstancePtr, u32 *Length){
     int status;
     u32 reg;
@@ -163,6 +239,14 @@ int HssioCntrl_Datapath_GetCaptureLength(HssioCntrl *InstancePtr, u32 *Length){
     return status;
 }
 
+
+/**
+ * @brief Assert or deassert the datapath bitslip control.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Bitslip Nonzero to assert bitslip; zero to deassert it.
+ * @return Register-write status.
+ */
 int HssioCntrl_Datapath_SetBitslip(HssioCntrl *InstancePtr, u32 Bitslip){
     int status;
     u32 reg = (BitSlip == 0) ? 0x0, 0x1;
@@ -172,7 +256,15 @@ int HssioCntrl_Datapath_SetBitslip(HssioCntrl *InstancePtr, u32 Bitslip){
     return status;
 }
 
-int HssioCntrl_Datapath_SetBitslip(HssioCntrl *InstancePtr, u32 *Bitslip){
+
+/**
+ * @brief Read the datapath bitslip control state.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] Bitslip Pointer that receives the bitslip control state.
+ * @return Register-read status.
+ */
+int HssioCntrl_Datapath_GetBitslip(HssioCntrl *InstancePtr, u32 *Bitslip){
     int status;
     u32 reg;
     
@@ -183,6 +275,14 @@ int HssioCntrl_Datapath_SetBitslip(HssioCntrl *InstancePtr, u32 *Bitslip){
     return status;
 }
 
+
+/**
+ * @brief Read the datapath busy state.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] Busy Pointer that receives the busy state bit.
+ * @return Register-read status.
+ */
 int HssioCntrl_Datapath_GetBusy(HssioCntrl *InstancePtr, u32 *Busy){
     int status;
     u32 reg;
@@ -193,6 +293,15 @@ int HssioCntrl_Datapath_GetBusy(HssioCntrl *InstancePtr, u32 *Busy){
     
     return status;
 }
+
+
+/**
+ * @brief Read the datapath slip-match state.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] SlipMatch Pointer that receives the slip-match state bit.
+ * @return Register-read status.
+ */
 int HssioCntrl_Datapath_GetSlipMatch(HssioCntrl *InstancePtr, u32 *SlipMatch){
     int status;
     u32 reg;
@@ -204,6 +313,7 @@ int HssioCntrl_Datapath_GetSlipMatch(HssioCntrl *InstancePtr, u32 *SlipMatch){
     return status;
 }
 
+
 // *******************************************************************
 // *******************************************************************
 // 
@@ -211,7 +321,13 @@ int HssioCntrl_Datapath_GetSlipMatch(HssioCntrl *InstancePtr, u32 *SlipMatch){
 // 
 // *******************************************************************
 // *******************************************************************
-
+/**
+ * @brief Set the SPI clock-divider value.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] SpiClockDiv Clock-divider value to write to the SPI controller.
+ * @return Register-write status.
+ */
 int HssioCntrl_Spi_SetClockDiv(HssioCntrl *InstancePtr, u32 SpiClockDiv){
     int status;
 
@@ -220,6 +336,14 @@ int HssioCntrl_Spi_SetClockDiv(HssioCntrl *InstancePtr, u32 SpiClockDiv){
     return status;
 }
 
+
+/**
+ * @brief Read the configured SPI clock-divider value.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] SpiClockDiv Pointer that receives the clock-divider value.
+ * @return Register-read status.
+ */
 int HssioCntrl_Spi_GetClockDiv(HssioCntrl *InstancePtr, u32 *SpiClockDiv){
     int status;
     u32 reg;
@@ -231,6 +355,14 @@ int HssioCntrl_Spi_GetClockDiv(HssioCntrl *InstancePtr, u32 *SpiClockDiv){
     return status;
 }
 
+
+/**
+ * @brief Enable or disable the SPI chip-select output.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] CS_En Nonzero to enable chip select; zero to disable it.
+ * @return Register-write status.
+ */
 int HssioCntrl_Spi_SetCS(HssioCntrl *InstancePtr, u32 CS_En){
     int status;
     u32 reg = (CS_En == 0) ? 0x0 : 0x1;
@@ -240,6 +372,14 @@ int HssioCntrl_Spi_SetCS(HssioCntrl *InstancePtr, u32 CS_En){
     return status;
 }
 
+
+/**
+ * @brief Read the SPI chip-select enable state.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] CS_En Pointer that receives the chip-select enable bit.
+ * @return Register-read status.
+ */
 int HssioCntrl_Spi_GetCS(HssioCntrl *InstancePtr, u32 *CS_En){
     int status;
     u32 reg;
@@ -251,6 +391,16 @@ int HssioCntrl_Spi_GetCS(HssioCntrl *InstancePtr, u32 *CS_En){
     return status;
 }
 
+
+/**
+ * @brief Transfer one or more bytes over the 3-wire SPI interface.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in,out] Buffer Pointer to the byte buffer used by the transfer.
+ * @param[in] BufferLen Number of bytes to transfer from the buffer.
+ * @param[in] rw SPI read or write operation to perform.
+ * @return Status of the final register operation performed by the transfer.
+ */
 int HssioCntrl_Spi_Transfer(HssioCntrl *InstancePtr, u8 *Buffer, u32 BufferLen, Spi_RW_t rw){
     int status;
     u32 busy;
@@ -276,6 +426,14 @@ int HssioCntrl_Spi_Transfer(HssioCntrl *InstancePtr, u8 *Buffer, u32 BufferLen, 
     return status
 }
 
+
+/**
+ * @brief Set the SPI read/write direction.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] rw Desired SPI read or write operation.
+ * @return Register-write status.
+ */
 int HssioCntrl_Spi_SetRW(HssioCntrl *InstancePtr, Spi_RW_t rw){
     int status;
     u32 reg;
@@ -297,6 +455,14 @@ int HssioCntrl_Spi_SetRW(HssioCntrl *InstancePtr, Spi_RW_t rw){
     return status;
 }
 
+
+/**
+ * @brief Read the configured SPI read/write direction.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] rw SPI mode value to be replaced with the decoded register state.
+ * @return Register-read status.
+ */
 int HssioCntrl_Spi_GetRW(HssioCntrl *InstancePtr, Spi_RW_t rw){
     int status;
     u32 reg;
@@ -321,6 +487,14 @@ int HssioCntrl_Spi_GetRW(HssioCntrl *InstancePtr, Spi_RW_t rw){
     return status;
 }
 
+
+/**
+ * @brief Read the SPI controller busy state.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[out] Busy Pointer that receives the SPI busy state bit.
+ * @return Register-read status.
+ */
 int HssioCntrl_Spi_GetBusy(HssioCntrl *InstancePtr, u32 *Busy){
     int status;
     u32 reg;
@@ -333,7 +507,6 @@ int HssioCntrl_Spi_GetBusy(HssioCntrl *InstancePtr, u32 *Busy){
 }
 
 
-
 // *******************************************************************
 // *******************************************************************
 // 
@@ -341,7 +514,13 @@ int HssioCntrl_Spi_GetBusy(HssioCntrl *InstancePtr, u32 *Busy){
 // 
 // *******************************************************************
 // *******************************************************************
-
+/**
+ * @brief Look up the enable-VTC register offset for a delay channel.
+ *
+ * @param[in] Channel Delay channel number, from 0 through 5.
+ * @param[out] Offset Pointer that receives the channel's enable-VTC offset.
+ * @return XST_SUCCESS for a valid channel; otherwise XST_FAILURE.
+ */
 static int HssioCntrl_DelayChOffsetLookup(u32 Channel, u32 *Offset){
     switch(Channel){
         case 0:
@@ -369,6 +548,16 @@ static int HssioCntrl_DelayChOffsetLookup(u32 Channel, u32 *Offset){
     return XST_SUCCESS;
 }
 
+
+/**
+ * @brief Program a delay channel and read back its resulting output delay.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Channel Delay channel number, from 0 through 5.
+ * @param[in] Delay Delay value to program into the channel.
+ * @param[out] DelayReadback Pointer that receives the programmed channel's output delay.
+ * @return Status of the final delay readback operation.
+ */
 int HssioCntrl_SetChDelaySequence(HssioCntrl *InstancePtr, u32 Channel, u32 Delay, u32 *DelayReadback){
     int status;
     
@@ -386,6 +575,15 @@ int HssioCntrl_SetChDelaySequence(HssioCntrl *InstancePtr, u32 Channel, u32 Dela
     return status;
 }
 
+
+/**
+ * @brief Enable or disable the VTC for one delay channel.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Channel Delay channel number, from 0 through 5.
+ * @param[in] EnVtc Nonzero to enable VTC; zero to disable it.
+ * @return Register-write status, or XST_FAILURE for an invalid channel.
+ */
 int HssioCntrl_SetEnVtcx(HssioCntrl *InstancePtr, u32 Channel, u32 EnVtc){
     int status;
     u32 reg = (EnVtc == 0) ? 0x0 : 0x1;
@@ -419,6 +617,15 @@ int HssioCntrl_SetEnVtcx(HssioCntrl *InstancePtr, u32 Channel, u32 EnVtc){
     return status;
 }
 
+
+/**
+ * @brief Read the VTC enable state for one delay channel.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Channel Delay channel number, from 0 through 5.
+ * @param[out] EnVtc Pointer that receives the VTC enable state.
+ * @return Register-read status, or XST_FAILURE for an invalid channel.
+ */
 int HssioCntrl_GetEnVtcx(HssioCntrl *InstancePtr, u32 Channel, u32 *EnVtc){
     int status;
     u32 reg;
@@ -454,6 +661,14 @@ int HssioCntrl_GetEnVtcx(HssioCntrl *InstancePtr, u32 Channel, u32 *EnVtc){
     return status;
 }
 
+
+/**
+ * @brief Assert the load control for one delay channel.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Channel Delay channel number, from 0 through 5.
+ * @return Register-write status, or XST_FAILURE for an invalid channel.
+ */
 int HssioCntrl_Loadx(HssioCntrl *InstancePtr, u32 Channel){
     int status;
     u32 Offset;
@@ -486,6 +701,15 @@ int HssioCntrl_Loadx(HssioCntrl *InstancePtr, u32 Channel){
     return status;
 }
 
+
+/**
+ * @brief Write a delay value to one channel's input-delay register.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Channel Delay channel number, from 0 through 5.
+ * @param[in] Delay Delay value to write to the channel's input register.
+ * @return Register-write status, or XST_FAILURE for an invalid channel.
+ */
 int HssioCntrl_SetDelayx_in(HssioCntrl *InstancePtr, u32 Channel, u32 Delay){
     int status;
     u32 Offset;
@@ -518,6 +742,15 @@ int HssioCntrl_SetDelayx_in(HssioCntrl *InstancePtr, u32 Channel, u32 Delay){
     return status;
 }
 
+
+/**
+ * @brief Read one channel's input-delay register.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] Channel Delay channel number, from 0 through 5.
+ * @param[out] Delay Pointer that receives the input-delay register value.
+ * @return Register-read status, or XST_FAILURE for an invalid channel.
+ */
 int HssioCntrl_GetDelayx_in(HssioCntrl *InstancePtr, u32 Channel, u32 *Delay){
     int status;
     u32 Offset;
@@ -550,6 +783,15 @@ int HssioCntrl_GetDelayx_in(HssioCntrl *InstancePtr, u32 Channel, u32 *Delay){
     return status;
 }
 
+
+/**
+ * @brief Read one channel's output-delay register.
+ *
+ * @param[in] InstancePtr Pointer to an initialized controller instance.
+ * @param[in] x Delay channel number, from 0 through 5.
+ * @param[out] Delay Pointer that receives the output-delay register value.
+ * @return Register-read status, or XST_FAILURE for an invalid channel.
+ */
 int HssioCntrl_GetDelayx_out(HssioCntrl *InstancePtr, u32 x, u32 *Delay){
     int status;
     u32 Offset;
