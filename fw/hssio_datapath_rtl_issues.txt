@@ -1,0 +1,251 @@
+HSSIO DATAPATH RTL REVIEW
+Scope: hssio_datapath.v and directly referenced fclk_framer.v / sync_n.v.
+Ordered by severity.
+
+1. RESOLVED - fclk_framer window matcher compared the entire data word to an
+   exact shifted 0xFF.
+
+   In fclk_framer.v:
+
+       assign window_matches[i] =
+           (data_in == ({{(WIDTH-8){1'b0}}, 8'hFF} << i));
+
+   This checks whether the entire WIDTH-bit data word is exactly one 8'hFF
+   shifted to position i. It does not check whether any 8-bit window within
+   data_in contains 8'hFF.
+
+   Example for WIDTH=16:
+       data_in = 16'h0FFF
+   contains 8 consecutive ones at bits [11:4], but it does not equal
+   16'h0FF0. Therefore window_matches[4] is false.
+
+   The intended "window match" should test:
+
+       ((data_in >> i) & 8'hFF) == 8'hFF
+
+   or an equivalent masked window comparison.
+
+   Impact:
+   - slip_match is false for wider data words that contain more than eight
+     consecutive ones.
+   - HSSIO_WIDTH=16/32 produces fclk_in widths 32/64. A valid frame clock
+     pattern containing 16/32 ones will not match because the whole word is
+     compared to a shifted 8'hFF.
+   - Even at HSSIO_WIDTH=8, a valid fclk_in pattern with more than eight
+     ones can fail.
+   - Automatic bit slip alignment cannot find the frame when slip_match is
+     false.
+
+   The current exact equality only worked for special cases where the entire
+   data word consisted of a shifted 8'hFF and all other bits were zero.
+
+   RESOLUTION:
+   fclk_framer.v now searches every possible start position for exact
+   8'b11111111. It uses a one-hot match vector, match_found is asserted
+   when the pattern is present, and start_idx is selected by the existing
+   largest-index encoder policy.
+
+
+2. NOT AN ISSUE FOR THIS APPLICATION - AXI Stream valid/data does not hold
+   under backpressure.
+
+   In hssio_datapath.v, the AXI Stream output logic is:
+
+       if (slip_data_valid && m_axis_tready) begin
+           m_axis_tdata <= ...;
+           m_axis_tvalid <= 1;
+       end else begin
+           m_axis_tvalid <= 0;
+       end
+
+   slip_data_valid is a one-cycle pulse. If m_axis_tready is low when
+   slip_data_valid is high, the data is discarded. If m_axis_tvalid was
+   asserted on a prior cycle and m_axis_tready is low, the current logic
+   clears m_axis_tvalid instead of holding it and holding m_axis_tdata.
+
+   A standard AXI Stream source must keep valid asserted and data stable
+   while valid && !ready. The current source clears valid on backpressure,
+   and the one-cycle slip_data_valid pulse is not stored.
+
+   This is not an issue for this application because the AXI Stream sink
+   will always assert m_axis_tready high. With m_axis_tready guaranteed
+   high, the source never enters the backpressure case described above.
+   The current output behavior is acceptable for this always-ready sink.
+
+   Impact:
+   - Data is lost whenever the downstream AXI Stream receiver is not ready.
+   - The source does not implement standard AXI Stream backpressure.
+   - The downstream receiver may observe a valid pulse that disappears
+     before it can accept it.
+
+
+3. RESOLVED - trigger_mode_reg was not reset.
+
+   On a trigger rising edge:
+
+       trigger_mode_reg <= trigger_mode;
+
+   The trigger logic now uses trigger_mode_reg, so trigger mode is latched
+   at trigger rising edge as intended.
+
+   RESOLUTION:
+   trigger_mode_reg is now reset to TRIGGER_MODE_SINGLE in the reset block.
+
+
+4. RESOLVED - reset did not clear sample_enable or busy.
+
+   The reset block for trigger logic only resets trigger_last:
+
+       if (!aresetn) begin
+           trigger_last <= 0;
+       end
+
+   sample_enable is not reset.
+
+   The data-path reset block resets fclk_in/i0_in/i1_in/q0_in/q1_in and
+   data_in_valid, but it does not reset busy.
+
+   Impact:
+   - On reset assertion, busy retains its previous value until the next
+     non-reset data-path cycle.
+   - On reset deassertion, sample_enable can retain a previous 1 value.
+     The first cycle after reset deassertion can therefore enter the data
+     path with run=1, old sample_enable=1, and hssio_data_valid=1, sampling
+     before the trigger logic has updated sample_enable.
+   - This can produce an unsolicited first sample after reset.
+
+   RESOLUTION:
+   sample_enable is now reset to zero in the trigger reset block.
+   busy is now reset to zero in the data-path reset block.
+
+
+5. RESOLVED - 4096 capture length was not fully supported in burst counters.
+
+   capture_length_in was expanded to:
+
+       [$clog2(MAX_CAPTURE_LENGTH):0]
+
+   For MAX_CAPTURE_LENGTH=4096, this is 13 bits and can represent 4096.
+   CONTROL_WIDTH was also expanded to:
+
+       $clog2(MAX_CAPTURE_LENGTH) + 6
+
+   However, the unpacked capture_length wire remains:
+
+       [$clog2(MAX_CAPTURE_LENGTH)-1:0]
+
+   and selects:
+
+       control_data[CONTROL_WIDTH-1:5]
+
+   For 4096, control_data[17:5] is 13 bits, but capture_length is 12 bits
+   and selects control_data[16:5]. The MSB control_data[17] is omitted.
+   Therefore capture_length_in=4096 is truncated to zero internally.
+
+   Additionally, hssio_cntrl_axil.v currently passes:
+
+       .capture_length_in(
+           r_capture_length[$clog2(4096)-1:0])
+
+   This is 12 bits, so the controller passes only r_capture_length[11:0].
+   A 32-bit register value of 4096 (0x1000) is truncated to 0 before
+   entering hssio_datapath.
+
+   The datapath unpacked capture_length wire is now 13 bits for
+   MAX_CAPTURE_LENGTH=4096, and the controller slice passes 13 bits [12:0].
+   Those input/propagation fixes are complete.
+
+   capture_length_reg and sample_count previously remained:
+
+       [$clog2(MAX_CAPTURE_LENGTH)-1:0]
+
+   For MAX_CAPTURE_LENGTH=4096, each is 12 bits.
+
+   capture_length_reg <= capture_length
+
+   therefore truncates 4096 to 0.
+
+   sample_count is 12 bits and cannot represent 4096. In burst mode:
+
+       if (sample_count < capture_length_reg)
+           sample_count <= sample_count + 1;
+
+   With capture_length_reg truncated to 0, the burst logic immediately
+   disables sampling. With a 13-bit capture_length_reg, sample_count would
+   also need 13 bits to count through 4096 without wrapping.
+
+   Both capture_length_reg and sample_count should use:
+
+       [$clog2(MAX_CAPTURE_LENGTH):0]
+
+   RESOLUTION:
+   capture_length_reg and sample_count now use
+   [$clog2(MAX_CAPTURE_LENGTH):0]. For MAX_CAPTURE_LENGTH=4096, both are
+   13 bits, so 4096 can be stored and counted without truncation/wrapping.
+
+   for MAX_CAPTURE_LENGTH=4096 to allow the 4096 value and count through it.
+
+
+6. APPLICATION LIMITATION - HSSIO_WIDTH values below 4 cannot contain the
+   8-bit required sequence.
+
+   hssio_datapath instantiates:
+
+       fclk_framer #(
+           .WIDTH(HSSIO_WIDTH*2)
+       )
+
+   fclk_framer has:
+
+       parameter WIDTH = 16,
+       parameter IDX_W = $clog2(WIDTH)
+
+       wire [WIDTH-1:0] match_8_onehot;
+
+   The new matcher uses fixed [WIDTH-1:0] match vectors and shift-and-mask
+   comparisons, so WIDTH<9 no longer creates an invalid negative-range
+   declaration.
+
+   However, HSSIO_WIDTH=1-3 produces fclk_in width WIDTH=2,4,6. None of
+   those widths can contain the 8-bit sequence. HSSIO_WIDTH=4 produces
+   WIDTH=8 and can contain the 8-bit sequence. HSSIO_WIDTH=5 produces
+   WIDTH=10 and can contain the 8-bit sequence.
+
+   If HSSIO_WIDTH=1-3 is allowed, match_found will remain false because the
+   required sequence cannot fit in fclk_in.
+
+
+7. LOW - fclk_framer multiple-match encoder selects the largest index.
+
+   The one-hot-to-binary encoder loops from 0 through WIDTH-1 and assigns
+   start_idx on every match. Therefore, if multiple windows match, the
+   largest index wins.
+
+   For data containing multiple 8'hFF windows, the selected start_idx is the
+   last match, not necessarily the intended frame start.
+
+   This is low severity because the exact intended alignment policy for
+   multiple matches is not stated. If the frame clock is expected to have
+   one valid 8'hFF window, this is not an issue. If multiple windows are
+   possible, the selection policy should be explicit.
+
+
+8. RESOLVED - busy indicated data-ingest activity, not capture activity.
+
+   busy is set to 1 only when:
+
+       run && sample_enable && hssio_data_valid
+
+   It is set to 0 otherwise.
+
+   Therefore busy does not indicate that a trigger/capture is active. It
+   indicates that a valid HSSIO sample is currently being ingested.
+
+   RESOLUTION:
+   busy is now set to 1 whenever:
+
+       run && sample_enable
+
+   It is no longer gated by hssio_data_valid. Therefore busy now indicates
+   that a capture is in progress according to the trigger/sample-enable
+   logic, rather than that a valid HSSIO sample is currently being ingested.

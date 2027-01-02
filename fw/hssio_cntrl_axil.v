@@ -33,7 +33,6 @@ module hssio_cntrl_axil #(
     
     // Control signals for HSSIO datapath
     input wire dp_clk,
-    input wire dp_rstn,
     input wire dp_hssio_fifo_empty,
     input wire [HSSIO_WIDTH-1:0] dp_hssio_i0,
     input wire [HSSIO_WIDTH-1:0] dp_hssio_i1,
@@ -44,24 +43,8 @@ module hssio_cntrl_axil #(
     output wire [HSSIO_WIDTH*4-1:0] m_axis_tdata,
     output wire m_axis_tvalid,
     input wire m_axis_tready,
-    
-    output wire dp_run,
-    output wire [1:0]dp_trigger_mode,
-    output wire dp_trigger,
-    output wire [31:0] dp_capture_length,
-    output wire dp_bit_slip,
-    input wire  dp_busy,
-    input wire  dp_slip_match,
 
     // 3 wire SPI control signals
-    output wire [15:0] spi3w_spi_clk_div,
-    output wire        spi3w_cs_en,
-    output wire        spi3w_xfer_start,
-    output wire        spi3w_rw,
-    output wire [7:0]  spi3w_mosi,
-    input wire  [7:0]  spi3w_miso,
-    input wire         spi3w_busy,
-    
     output wire        spi3w_cs_n,
     output wire        spi3w_sclk,
     inout wire         spi3w_sdio,
@@ -92,77 +75,6 @@ module hssio_cntrl_axil #(
     output wire [9:0] hssio_delay5_in,
     input  wire [9:0] hssio_delay5_out
     
-);
-
-// *************************************************************************
-// *************************************************************************
-//
-// HSSIO Datapath Interface Instantiation
-//
-// *************************************************************************
-// *************************************************************************
-
-// Need to add a synchronizer for the reset
-
-hssio_datapath #(
-    .HSSIO_WIDTH(8),
-    .MAX_CAPTURE_LENGTH(4096)
-) datapath_inst (
-    .aclk(dp_clk),
-    .aresetn(dp_rstn),
-
-    // Data path signals
-    .hssio_data_valid(~dp_hssio_fifo_empty),
-    .hssio_i0(dp_hssio_i0),
-    .hssio_i1(dp_hssio_i1),
-    .hssio_q0(dp_hssio_q0),
-    .hssio_q1(dp_hssio_q1),
-    .hssio_fclk(dp_hssio_fclk),
-
-    // AXI Stream Master Interface
-    .m_axis_tdata(m_axis_tdata),
-    .m_axis_tvalid(m_axis_tvalid),
-    .m_axis_tready(m_axis_tready),
-
-    // Input control signals
-    .run_in(dp_run),
-    .trigger_mode_in(dp_trigger_mode),
-    .trigger_in(dp_trigger),
-    .capture_length_in(dp_capture_length[$clog2(4096)-1:0]),
-    .bit_slip_in(dp_bit_slip),
-
-    // Output status signals for monitoring (put these through synchronizer to
-    // controller clock domain)
-    .busy(dp_busy),
-    .slip_match(dp_slip_match)
-);
-
-
-// *************************************************************************
-// *************************************************************************
-//
-// 3 Wire SPI instantiation
-//
-// *************************************************************************
-// *************************************************************************
-
-spi_3wire_master #(
-    .DAT_WIDTH(8)
-) spi_3wire_master_inst (
-    .clk(aclk),
-    .rst_n(aresetn),
-    .spi_clk_div(spi3w_spi_clk_div),
-    .cs_en(spi3w_cs_en),
-    .xfer_start(spi3w_xfer_start),
-    .rw(spi3w_rw),
-    .data_in(spi3w_mosi),
-    .data_out(spi3w_miso),
-    .busy(spi3w_busy),
-    .done(),
-
-    .cs_n(spi3w_cs_n),
-    .sclk(spi3w_sclk),
-    .sdio(spi3w_sdio)
 );
 
 // *************************************************************************
@@ -206,12 +118,10 @@ reg [31:0] r_capture_length;
 reg [31:0] r_bit_slip;
 wire [31:0] r_ro_busy;
 wire [31:0] r_ro_slip_match;
-assign dp_run = r_run[0];
-assign dp_trigger_mode = r_trigger_mode[1:0];
-assign dp_trigger = r_trigger[0];
-assign dp_capture_length = r_capture_length[31:0];
-assign dp_bit_slip = r_bit_slip[0];
+
 // Synchronized return signals from datapath
+wire dp_slip_match;
+wire dp_busy;
 sync_n #(
     .STAGES(2),
     .DATA_WIDTH(2)
@@ -222,6 +132,18 @@ sync_n #(
     .dout({r_ro_busy[0], r_ro_slip_match[0]})
 );
 
+// Synchronize resetn signal to datapath
+wire dp_rstn;
+sync_n #(
+    .STAGES(2),
+    .DATA_WIDTH(1)
+) sync_n_inst2 (
+    .clk(dp_clk),
+    .rst_n(aresetn),
+    .din(aresetn),
+    .dout(dp_rstn)
+);
+
 // 3 wire SPI control
 reg [31:0] r_spi3w_spi_clk_div;
 reg [31:0] r_spi3w_cs_en;
@@ -230,13 +152,6 @@ reg [31:0] r_spi3w_rw;
 reg [31:0] r_spi3w_mosi;
 wire [31:0] r_ro_spi3w_miso;
 wire [31:0] r_ro_spi3w_busy;
-assign spi3w_spi_clk_div = r_spi3w_spi_clk_div[15:0];
-assign spi3w_cs_en = r_spi3w_cs_en[0];
-assign spi3w_xfer_start = r_spi3w_xfer_start[0];
-assign spi3w_rw = r_spi3w_rw[0];
-assign spi3w_mosi = r_spi3w_mosi[7:0];
-assign r_ro_spi3w_miso = {24'b0, spi3w_miso};
-assign r_ro_spi3w_busy = {31'b0, spi3w_busy};
 
 // HSSIO control
 reg  [31:0] r_en_vtc0;
@@ -550,9 +465,76 @@ function [S_AXI_DATA_WIDTH-1:0]	apply_wstrb;
     end
 endfunction
 
-////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////
+// *************************************************************************
+// *************************************************************************
+//
+// HSSIO Datapath Interface Instantiation
+//
+// *************************************************************************
+// *************************************************************************
+
+// Need to add a synchronizer for the reset
+
+hssio_datapath #(
+    .HSSIO_WIDTH(HSSIO_WIDTH),
+    .MAX_CAPTURE_LENGTH(4096)
+) datapath_inst (
+    .aclk(dp_clk),
+    .aresetn(dp_rstn),
+
+    // Data path signals
+    .hssio_data_valid(~dp_hssio_fifo_empty),
+    .hssio_i0(dp_hssio_i0),
+    .hssio_i1(dp_hssio_i1),
+    .hssio_q0(dp_hssio_q0),
+    .hssio_q1(dp_hssio_q1),
+    .hssio_fclk(dp_hssio_fclk),
+
+    // AXI Stream Master Interface
+    .m_axis_tdata(m_axis_tdata),
+    .m_axis_tvalid(m_axis_tvalid),
+    .m_axis_tready(m_axis_tready),
+
+    // Input control signals
+    .run_in(r_run[0]),
+    .trigger_mode_in(r_trigger_mode[1:0]),
+    .trigger_in(r_trigger[0]),
+    .capture_length_in(r_capture_length[$clog2(4096):0]),
+    .bit_slip_in(r_bit_slip[0]),
+
+    // Output status signals for monitoring (put these through synchronizer to
+    // controller clock domain)
+    .busy(dp_busy),
+    .slip_match(dp_slip_match)
+);
+
+
+// *************************************************************************
+// *************************************************************************
+//
+// 3 Wire SPI instantiation
+//
+// *************************************************************************
+// *************************************************************************
+
+spi_3wire_master #(
+    .DAT_WIDTH(8)
+) spi_3wire_master_inst (
+    .clk(aclk),
+    .rst_n(aresetn),
+    .spi_clk_div(r_spi3w_spi_clk_div[15:0]),
+    .cs_en(r_spi3w_cs_en[0]),
+    .xfer_start(r_spi3w_xfer_start[0]),
+    .rw(r_spi3w_rw[0]),
+    .data_in(r_spi3w_mosi[7:0]),
+    .data_out(r_ro_spi3w_miso[7:0]),
+    .busy(r_ro_spi3w_busy[0]),
+    .done(),
+
+    .cs_n(spi3w_cs_n),
+    .sclk(spi3w_sclk),
+    .sdio(spi3w_sdio)
+);
 
 
     

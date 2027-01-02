@@ -22,7 +22,7 @@ module hssio_datapath #(
     input wire run_in,
     input wire [1:0] trigger_mode_in,
     input wire trigger_in,
-    input wire [$clog2(MAX_CAPTURE_LENGTH)-1:0] capture_length_in,
+    input wire [$clog2(MAX_CAPTURE_LENGTH):0] capture_length_in,
     input wire bit_slip_in,
 
     // Output status signals for monitoring
@@ -31,19 +31,20 @@ module hssio_datapath #(
 );
 
 // Pack control signals into a single bus for synchronization
-wire [19:0]control_data_in = {run_in, trigger_mode_in, trigger_in, capture_length_in, bit_slip_in};
+localparam CONTROL_WIDTH = $clog2(MAX_CAPTURE_LENGTH) + 6;
+wire [CONTROL_WIDTH-1:0]control_data_in = {capture_length_in, bit_slip_in, trigger_in, trigger_mode_in, run_in};
 
 // Unpack synchronized control signals
-wire [19:0]control_data;
-wire run = control_data[19];
-wire trigger_mode = control_data[18];
-wire trigger = control_data[17];
-wire [$clog2(MAX_CAPTURE_LENGTH)-1:0]capture_length = control_data[16:1];
-wire bit_slip = control_data[0];
+wire [CONTROL_WIDTH-1:0] control_data;
+wire run = control_data[0];
+wire trigger_mode = control_data[2:1];
+wire trigger = control_data[3];
+wire bit_slip = control_data[4];
+wire [$clog2(MAX_CAPTURE_LENGTH):0] capture_length = control_data[CONTROL_WIDTH-1:5];
 
 sync_n #(
     .STAGES(2),
-    .DATA_WIDTH(20)
+    .DATA_WIDTH(CONTROL_WIDTH)
 ) sync_n_inst0 (
     .clk(aclk),
     .rst_n(aresetn),
@@ -66,14 +67,16 @@ localparam TRIGGER_MODE_BURST = 2'b10;
 reg trigger_last;
 reg sample_enable;
 reg [1:0] trigger_mode_reg;
-reg [$clog2(MAX_CAPTURE_LENGTH)-1:0] sample_count;
-reg [$clog2(MAX_CAPTURE_LENGTH)-1:0] capture_length_reg;
+reg [$clog2(MAX_CAPTURE_LENGTH):0] sample_count;
+reg [$clog2(MAX_CAPTURE_LENGTH):0] capture_length_reg;
 
 wire trigger_rising_edge = trigger && !trigger_last;
 
 always @(posedge aclk) begin
     if (!aresetn) begin
         trigger_last <= 0;
+        sample_enable <= 0;
+        trigger_mode_reg <= TRIGGER_MODE_SINGLE;
         // Reset logic for trigger handling
     end else begin
         trigger_last <= trigger;
@@ -84,7 +87,7 @@ always @(posedge aclk) begin
             trigger_mode_reg <= trigger_mode; // Store trigger mode on trigger
             sample_count <= 0; // Reset sample count on trigger
         end else begin
-            case (trigger_mode)
+            case (trigger_mode_reg)
                 TRIGGER_MODE_SINGLE: begin
                     // Logic for single trigger mode
                     sample_enable <= 0; // Took one sample, disable sampling until next trigger
@@ -127,20 +130,25 @@ always @(posedge aclk) begin
         q0_in <= 0;
         q1_in <= 0;
         data_in_valid <= 0;
+        busy <= 0;
     end else begin
-        if(run && sample_enable && hssio_data_valid) begin
-            fclk_in[HSSIO_WIDTH-1:0] <= ~hssio_fclk;
-            fclk_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= ~fclk_in[HSSIO_WIDTH-1:0];
-            i0_in[HSSIO_WIDTH-1:0] <= hssio_i0;
-            i0_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= i0_in[HSSIO_WIDTH-1:0];
-            i1_in[HSSIO_WIDTH-1:0] <= hssio_i1;
-            i1_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= i1_in[HSSIO_WIDTH-1:0];
-            q0_in[HSSIO_WIDTH-1:0] <= hssio_q0;
-            q0_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= q0_in[HSSIO_WIDTH-1:0];
-            q1_in[HSSIO_WIDTH-1:0] <= hssio_q1;
-            q1_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= q1_in[HSSIO_WIDTH-1:0];
-            data_in_valid <= 1;
+        if(run && sample_enable) begin
             busy <= 1;
+            if(hssio_data_valid) begin
+                fclk_in[HSSIO_WIDTH-1:0] <= ~hssio_fclk;
+                fclk_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= ~fclk_in[HSSIO_WIDTH-1:0];
+                i0_in[HSSIO_WIDTH-1:0] <= hssio_i0;
+                i0_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= i0_in[HSSIO_WIDTH-1:0];
+                i1_in[HSSIO_WIDTH-1:0] <= hssio_i1;
+                i1_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= i1_in[HSSIO_WIDTH-1:0];
+                q0_in[HSSIO_WIDTH-1:0] <= hssio_q0;
+                q0_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= q0_in[HSSIO_WIDTH-1:0];
+                q1_in[HSSIO_WIDTH-1:0] <= hssio_q1;
+                q1_in[HSSIO_WIDTH*2-1:HSSIO_WIDTH] <= q1_in[HSSIO_WIDTH-1:0];
+                data_in_valid <= 1;
+            end else begin
+                data_in_valid <= 0;
+            end
         end else begin
             data_in_valid <= 0;
             busy <= 0;

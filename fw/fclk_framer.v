@@ -1,5 +1,5 @@
 module fclk_framer #(
-    parameter WIDTH = 16,
+    parameter WIDTH = 20,
     parameter IDX_W = $clog2(WIDTH)
 )(
     input  wire [WIDTH-1:0] data_in,
@@ -7,24 +7,25 @@ module fclk_framer #(
     output reg  [IDX_W-1:0] start_idx
 );
 
-    wire [WIDTH-8:0] window_matches;
+    wire [WIDTH-1:0] match_8_onehot;
 
-    // 1. Parallel One-Hot Matchers
     genvar i;
     generate
-        for (i = 0; i <= WIDTH - 8; i = i + 1) begin : gen_windows
-            assign window_matches[i] = (data_in == ({{(WIDTH-8){1'b0}}, 8'hFF} << i));
+        for (i = 0; i < WIDTH; i = i + 1) begin : gen_match_8
+            assign match_8_onehot[i] =
+                ((i <= WIDTH - 8) &&
+                 (((data_in >> i) & 8'b11111111) ==
+                  8'b11111111));
         end
     endgenerate
 
-    assign match_found = |window_matches;
+    assign match_found = |match_8_onehot;
 
-    // 2. One-Hot to Binary Index Encoder
     integer k;
     always @(*) begin
         start_idx = {IDX_W{1'b0}};
-        for (k = 0; k <= WIDTH - 8; k = k + 1) begin
-            if (window_matches[k]) begin
+        for (k = 0; k < WIDTH; k = k + 1) begin
+            if (match_8_onehot[k]) begin
                 start_idx = k[IDX_W-1:0];
             end
         end
